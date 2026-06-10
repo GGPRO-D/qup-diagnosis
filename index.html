@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Qup フェーズ診断 — LINEプロトタイプ</title>
+<style>
+  :root {
+    --line-green: #06C755;
+    --line-green-dark: #05B34D;
+    --line-bg: #87CEAC;
+    --bubble-bot: #FFFFFF;
+    --bubble-user: #AAF0B5;
+    --text-dark: #111;
+    --text-mid: #555;
+    --text-light: #999;
+    --quick-bg: #FFFFFF;
+    --quick-border: #DDD;
+    --quick-active: #06C755;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { height:100%; background:#1a1a2e; font-family: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif; }
+
+  /* ── OUTER SHELL ── */
+  .phone-shell {
+    width: 100%; max-width: 390px;
+    height: 100vh; max-height: 844px;
+    margin: 0 auto;
+    display: flex; flex-direction: column;
+    background: var(--line-bg);
+    position: relative; overflow: hidden;
+    box-shadow: 0 0 80px rgba(0,0,0,0.6);
+  }
+  @media (min-height: 900px) {
+    .phone-shell { margin: calc((100vh - 844px)/2) auto; border-radius: 40px; }
+  }
+
+  /* ── HEADER ── */
+  .header {
+    background: var(--line-green);
+    padding: 12px 16px 10px;
+    display: flex; align-items: center; gap: 12px;
+    flex-shrink: 0;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+    position: relative; z-index: 10;
+  }
+  .header-back { color:#fff; font-size:20px; cursor:pointer; padding:4px; }
+  .header-avatar {
+    width:36px; height:36px; border-radius:50%;
+    background: #fff;
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px; font-weight:700; color:var(--line-green);
+    flex-shrink:0;
+  }
+  .header-info { flex:1; }
+  .header-name { font-size:15px; font-weight:700; color:#fff; line-height:1.2; }
+  .header-status { font-size:11px; color:rgba(255,255,255,0.75); }
+  .header-menu { color:#fff; font-size:20px; }
+
+  /* ── CHAT AREA ── */
+  .chat-area {
+    flex:1; overflow-y:auto; overflow-x:hidden;
+    padding: 12px 12px 8px;
+    display:flex; flex-direction:column; gap:0;
+    scroll-behavior: smooth;
+  }
+  .chat-area::-webkit-scrollbar { display:none; }
+
+  /* Date chip */
+  .date-chip {
+    text-align:center; margin: 8px 0 12px;
+  }
+  .date-chip span {
+    background:rgba(0,0,0,0.2); color:#fff;
+    font-size:11px; padding:3px 12px; border-radius:10px;
+  }
+
+  /* Bot message row */
+  .msg-row { display:flex; align-items:flex-end; gap:8px; margin-bottom:6px; }
+  .msg-row.user { flex-direction:row-reverse; }
+  .msg-row.bot { flex-direction:row; }
+
+  .bot-avatar {
+    width:32px; height:32px; border-radius:50%; flex-shrink:0;
+    background:#fff; display:flex; align-items:center; justify-content:center;
+    font-size:14px; font-weight:700; color:var(--line-green);
+    margin-bottom:2px; align-self:flex-end;
+  }
+  .bot-avatar.hidden { visibility:hidden; }
+
+  .bubble-wrap { display:flex; flex-direction:column; max-width:72%; }
+  .bubble-wrap.user { align-items:flex-end; }
+  .bubble-wrap.bot  { align-items:flex-start; padding-left:0; }
+
+  .sender-name { font-size:11px; color:#555; margin-bottom:3px; padding-left:2px; }
+
+  .bubble {
+    padding: 10px 13px;
+    border-radius: 18px;
+    font-size: 14px; line-height: 1.75;
+    word-break: break-word;
+    position:relative;
+  }
+  .bubble.bot {
+    background: var(--bubble-bot);
+    border-bottom-left-radius: 4px;
+    color: var(--text-dark);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+  .bubble.user {
+    background: var(--bubble-user);
+    border-bottom-right-radius: 4px;
+    color: var(--text-dark);
+  }
+  .bubble.result-bubble {
+    background: linear-gradient(135deg, #1E5A8C, #2980B9);
+    color: #fff;
+    border-radius: 16px;
+    padding: 16px;
+  }
+  .bubble.result-bubble .phase-label {
+    font-size: 11px; color:rgba(255,255,255,0.7); margin-bottom:4px; letter-spacing:0.1em;
+  }
+  .bubble.result-bubble .phase-title {
+    font-size: 17px; font-weight:700; margin-bottom:10px; line-height:1.4;
+  }
+  .bubble.result-bubble .phase-body { font-size:13px; line-height:1.8; color:rgba(255,255,255,0.85); }
+  .bubble.result-bubble .phase-features {
+    margin-top:10px; padding-top:10px;
+    border-top:1px solid rgba(255,255,255,0.2);
+  }
+  .bubble.result-bubble .phase-features li {
+    font-size:12px; color:rgba(255,255,255,0.8); margin-left:14px; margin-bottom:3px;
+  }
+  .bubble.result-bubble .risk-box {
+    margin-top:10px; padding:10px;
+    background:rgba(255,255,255,0.12); border-radius:10px;
+    font-size:12px; line-height:1.7; color:rgba(255,255,255,0.85);
+  }
+  .bubble.result-bubble .risk-label {
+    font-size:11px; font-weight:700; color:rgba(255,255,255,0.6); margin-bottom:4px;
+  }
+
+  .bubble .q-num {
+    font-size:11px; color:var(--text-light); margin-bottom:6px; font-weight:600;
+  }
+  .bubble .q-text { font-size:14px; font-weight:600; color:var(--text-dark); line-height:1.6; }
+
+  .msg-time { font-size:10px; color:rgba(0,0,0,0.35); margin: 0 4px 2px; align-self:flex-end; }
+
+  /* Typing indicator */
+  .typing-row { display:flex; align-items:flex-end; gap:8px; margin-bottom:6px; }
+  .typing-bubble {
+    background:#fff; border-radius:18px; border-bottom-left-radius:4px;
+    padding:12px 16px; display:flex; gap:5px; align-items:center;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+  .dot {
+    width:7px; height:7px; border-radius:50%; background:#ccc;
+    animation: bounce 1.2s infinite;
+  }
+  .dot:nth-child(2) { animation-delay:0.2s; }
+  .dot:nth-child(3) { animation-delay:0.4s; }
+  @keyframes bounce { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-6px)} }
+
+  /* Calculating animation */
+  .calculating {
+    background:#fff; border-radius:16px; padding:16px;
+    text-align:center; box-shadow:0 1px 2px rgba(0,0,0,0.08);
+    font-size:13px; color:var(--text-mid);
+  }
+  .calc-dots { display:flex; justify-content:center; gap:8px; margin:10px 0; }
+  .calc-dot {
+    width:10px; height:10px; border-radius:50%;
+    background:var(--line-green);
+    animation: calcpulse 1s infinite;
+  }
+  .calc-dot:nth-child(2) { animation-delay:0.15s; }
+  .calc-dot:nth-child(3) { animation-delay:0.3s; }
+  @keyframes calcpulse { 0%,100%{opacity:0.3;transform:scale(0.8)} 50%{opacity:1;transform:scale(1)} }
+
+  /* ── QUICK REPLIES ── */
+  .quick-area {
+    background:#fff;
+    padding: 10px 12px 12px;
+    flex-shrink:0;
+    border-top:1px solid #E8E8E8;
+    min-height: 70px;
+  }
+  .quick-scroll {
+    display:flex; flex-wrap:wrap; gap:8px;
+    overflow-x:auto; overflow-y:hidden;
+    padding-bottom:2px;
+  }
+  .quick-scroll::-webkit-scrollbar { display:none; }
+  .qr-btn {
+    flex-shrink:0;
+    background:#fff; border:1.5px solid var(--line-green);
+    color:var(--line-green); border-radius:20px;
+    padding:9px 16px; font-size:13px; font-weight:600;
+    cursor:pointer; transition:all 0.15s;
+    font-family:inherit;
+    white-space:nowrap;
+  }
+  .qr-btn:hover, .qr-btn:active { background:var(--line-green); color:#fff; }
+  .qr-btn.selected { background:var(--line-green); color:#fff; pointer-events:none; }
+  .qr-btn.disabled { opacity:0.4; pointer-events:none; }
+  .quick-hint { font-size:11px; color:var(--text-light); margin-bottom:8px; }
+
+  /* CTA bubble */
+  .cta-bubble {
+    background:#fff; border-radius:16px; padding:16px;
+    box-shadow:0 1px 2px rgba(0,0,0,0.08);
+  }
+  .cta-bubble .cta-title { font-size:14px; font-weight:700; color:var(--text-dark); margin-bottom:4px; }
+  .cta-bubble .cta-sub { font-size:12px; color:var(--text-mid); line-height:1.6; margin-bottom:14px; }
+  .cta-btn-main {
+    display:block; width:100%; text-align:center;
+    background:var(--line-green); color:#fff;
+    border-radius:10px; padding:13px;
+    font-size:14px; font-weight:700; text-decoration:none;
+    border:none; cursor:pointer; font-family:inherit;
+    margin-bottom:8px;
+    transition:background 0.15s;
+  }
+  .cta-btn-main:hover { background:var(--line-green-dark); }
+  .cta-btn-sub {
+    display:block; width:100%; text-align:center;
+    background:transparent; color:#1E5A8C;
+    border-radius:10px; padding:11px;
+    font-size:13px; font-weight:600; text-decoration:none;
+    border:1.5px solid #1E5A8C; cursor:pointer; font-family:inherit;
+    transition:background 0.15s;
+  }
+  .cta-btn-sub:hover { background:#EBF3FB; }
+
+  /* Progress bar */
+  .progress-bar-wrap {
+    background:rgba(0,0,0,0.1); height:3px;
+    flex-shrink:0;
+  }
+  .progress-bar {
+    height:100%; background:rgba(255,255,255,0.8);
+    transition:width 0.4s ease;
+  }
+
+  /* Restart */
+  .restart-btn {
+    display:block; margin:12px auto 0; padding:8px 24px;
+    background:rgba(255,255,255,0.15); color:#fff;
+    border:1px solid rgba(255,255,255,0.3); border-radius:20px;
+    font-size:12px; cursor:pointer; font-family:inherit;
+    transition:background 0.15s;
+  }
+  .restart-btn:hover { background:rgba(255,255,255,0.25); }
+</style>
+</head>
+<body>
+<div class="phone-shell">
+
+  <!-- PROGRESS BAR -->
+  <div class="progress-bar-wrap">
+    <div class="progress-bar" id="progressBar" style="width:0%"></div>
+  </div>
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-back">‹</div>
+    <div class="header-avatar">Q</div>
+    <div class="header-info">
+      <div class="header-name">Qup 公式</div>
+      <div class="header-status" id="headerStatus">フェーズ診断を受ける</div>
+    </div>
+    <div class="header-menu">⋯</div>
+  </div>
+
+  <!-- CHAT AREA -->
+  <div class="chat-area" id="chatArea">
+    <div class="date-chip"><span>今日</span></div>
+  </div>
+
+  <!-- QUICK REPLIES -->
+  <div class="quick-area" id="quickArea">
+    <div class="quick-hint" id="quickHint"></div>
+    <div class="quick-scroll" id="quickScroll"></div>
+  </div>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// DATA
+// ─────────────────────────────────────────────
+const QUESTIONS = [
+  {
+    q: "今の「疲れ」に一番近いのはどれですか？",
+    choices: [
+      { text: "やる気はあるのに、体がついてこない",        phase: 0 },
+      { text: "体が重く、気分も晴れない日が続く",          phase: 1 },
+      { text: "疲れているのに、なかなか眠れない",          phase: 2 },
+      { text: "休んでも全然回復しない、枯れていく感覚",    phase: 3 },
+    ]
+  },
+  {
+    q: "眠りの状態で近いのはどれですか？",
+    choices: [
+      { text: "夜は眠れるが、朝起き上がれない",            phase: 0 },
+      { text: "寝付きが悪い、または途中で目が覚める",      phase: 1 },
+      { text: "夢が多い、または夜中に必ず起きる",          phase: 2 },
+      { text: "何時間寝ても、疲れが抜けない",              phase: 3 },
+    ]
+  },
+  {
+    q: "体の冷えや熱感で当てはまるのはどれですか？",
+    choices: [
+      { text: "手足が冷えやすい",                          phase: 0 },
+      { text: "冷えより体が重い・むくむ感じが強い",        phase: 1 },
+      { text: "手足は冷えるのに顔がほてることがある",      phase: 2 },
+      { text: "全身が冷えていて温まっても戻りにくい",      phase: 3 },
+    ]
+  },
+  {
+    q: "不調が強くなるのはどんなときですか？",
+    choices: [
+      { text: "動いた後や、仕事・家事の後",                phase: 0 },
+      { text: "ストレスがかかったとき、悩んでいるとき",    phase: 1 },
+      { text: "季節の変わり目、または天気が悪いとき",      phase: 2 },
+      { text: "特定のタイミングはなく、ずっと続いている",  phase: 3 },
+    ]
+  },
+  {
+    q: "気持ちの面で近いのはどれですか？",
+    choices: [
+      { text: "体がしんどくて、気力が湧かない",            phase: 0 },
+      { text: "イライラしたり、急に落ち込んだりする",      phase: 1 },
+      { text: "不安感や焦りを感じやすく、落ち着かない",    phase: 2 },
+      { text: "喜怒哀楽がだんだん薄くなってきた気がする",  phase: 3 },
+    ]
+  },
+  {
+    q: "最近の体の外側の変化で気になるのは？",
+    choices: [
+      { text: "顔色が悪い、くすみが気になる",              phase: 0 },
+      { text: "むくみやすい、顔がすっきりしない",          phase: 1 },
+      { text: "肌が乾燥しやすく、髪がパサつく",            phase: 2 },
+      { text: "抜け毛が増えた、老けた感じがする",          phase: 3 },
+    ]
+  },
+  {
+    q: "不調はどのくらい続いていますか？",
+    choices: [
+      { text: "疲れたときだけ出て、休むと戻る",            phase: 0 },
+      { text: "波があって、調子いい日と悪い日がある",      phase: 1 },
+      { text: "季節ごとに繰り返す、周期がある",            phase: 2 },
+      { text: "もう何年も、ずっとこの状態が続いている",    phase: 3 },
+    ]
+  },
+];
+
+const PHASES = [
+  {
+    name: "エネルギー不足型",
+    emoji: "🔋",
+    color: "#2980B9",
+    tagline: "やる気はあるのに、体がついてこない状態です。",
+    body: "体を動かすための「気（エネルギー）」が不足しています。動いた後の疲れが抜けにくく、朝起き上がれない日が続いていませんか？",
+    features: ["朝の目覚めが悪い", "少し動くとぐったりする", "顔色が悪い・くすみ", "声が出にくい、息切れしやすい"],
+    risk: "エネルギーの補充なしに体を使い続けると、消耗型（フェーズ4）に進みやすくなります。早めに整えることが大切です。",
+    approach: "エネルギーを補う漢方を医師が処方します。"
+  },
+  {
+    name: "巡り不足型",
+    emoji: "🌀",
+    color: "#27AE60",
+    tagline: "体の中の流れが滞っている状態です。",
+    body: "気・血の巡りが悪く、体が重い・気分が晴れない日が続いていませんか？ストレスで不調が悪化しやすいのが特徴です。",
+    features: ["肩こり・頭が重い", "気分の波が大きい", "ため息が出やすい", "ストレスで症状が悪化"],
+    risk: "滞りが長く続くと体の各所に負担が蓄積します。ホルモンバランスへの影響も出やすいフェーズです。",
+    approach: "巡りを整える漢方を医師が処方します。"
+  },
+  {
+    name: "冷え・熱バランス型",
+    emoji: "🌡",
+    color: "#8E44AD",
+    tagline: "冷えと熱のバランスが崩れている状態です。",
+    body: "「冷えているのにほてる」「疲れているのに眠れない」——矛盾した症状が重なっていませんか？陰陽のバランスが乱れています。",
+    features: ["手足冷え＋顔のほてり", "夜中に目が覚める・寝汗", "肌・粘膜の乾燥", "不安感・焦りを感じやすい"],
+    risk: "更年期症状と重なりやすく、40代以降に急速に悪化するケースが多いです。今のうちに整えることが重要です。",
+    approach: "冷えと熱のバランスを整える漢方を処方します。"
+  },
+  {
+    name: "消耗型",
+    emoji: "🍂",
+    color: "#C0392B",
+    tagline: "体の根本的なエネルギーが大きく消耗した状態です。",
+    body: "何年も不調が続いている、休んでも回復しない、気力が湧かない——その状態、「仕方ない」ではありません。",
+    features: ["極度の疲労感が慢性化", "髪・肌のパサつき・抜け毛", "感情の波が小さくなった", "回復にとても時間がかかる"],
+    risk: "このフェーズは最も時間とケアが必要です。ただ、回復できないわけではありません。放置するほど回復に時間がかかります。",
+    approach: "消耗した体を根本から立て直す漢方を処方します。まず医師に話してください。"
+  },
+];
+
+// ─────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────
+let scores = [0, 0, 0, 0];
+let currentQ = -1; // -1 = welcome
+let answering = false;
+let getTime = () => {
+  const d = new Date();
+  return `${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;
+};
+
+// ─────────────────────────────────────────────
+// DOM helpers
+// ─────────────────────────────────────────────
+const chatArea  = document.getElementById('chatArea');
+const quickArea = document.getElementById('quickArea');
+const quickScroll = document.getElementById('quickScroll');
+const quickHint = document.getElementById('quickHint');
+const progressBar = document.getElementById('progressBar');
+const headerStatus = document.getElementById('headerStatus');
+
+function scrollBottom() {
+  setTimeout(() => chatArea.scrollTop = chatArea.scrollHeight, 50);
+}
+
+function addBotMessage(html, delay=0, cls='') {
+  return new Promise(resolve => {
+    setTimeout(() => {
+      // Typing indicator
+      const typing = document.createElement('div');
+      typing.className = 'typing-row';
+      typing.innerHTML = `
+        <div class="bot-avatar">Q</div>
+        <div class="typing-bubble">
+          <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        </div>`;
+      chatArea.appendChild(typing);
+      scrollBottom();
+
+      setTimeout(() => {
+        typing.remove();
+        const row = document.createElement('div');
+        row.className = 'msg-row bot';
+        row.innerHTML = `
+          <div class="bot-avatar">Q</div>
+          <div class="bubble-wrap bot">
+            <div class="bubble bot ${cls}">${html}</div>
+          </div>
+          <div class="msg-time">${getTime()}</div>`;
+        chatArea.appendChild(row);
+        scrollBottom();
+        resolve();
+      }, 800 + Math.random()*300);
+
+    }, delay);
+  });
+}
+
+function addUserMessage(text) {
+  const row = document.createElement('div');
+  row.className = 'msg-row user';
+  row.innerHTML = `
+    <div class="msg-time">${getTime()}</div>
+    <div class="bubble-wrap user">
+      <div class="bubble user">${text}</div>
+    </div>`;
+  chatArea.appendChild(row);
+  scrollBottom();
+}
+
+function setQuickReplies(buttons, hint='') {
+  quickHint.textContent = hint;
+  quickScroll.innerHTML = '';
+  buttons.forEach(btn => {
+    const el = document.createElement('button');
+    el.className = 'qr-btn';
+    el.textContent = btn.text;
+    el.onclick = btn.action;
+    quickScroll.appendChild(el);
+  });
+}
+
+function clearQuickReplies() {
+  quickScroll.innerHTML = '';
+  quickHint.textContent = '';
+}
+
+function updateProgress(step, total) {
+  const pct = (step / total) * 100;
+  progressBar.style.width = pct + '%';
+  if (step > 0 && step <= total) {
+    headerStatus.textContent = `診断中 ${step}/${total}`;
+  }
+}
+
+// ─────────────────────────────────────────────
+// FLOW
+// ─────────────────────────────────────────────
+async function startWelcome() {
+  await addBotMessage(
+    `こんにちは！<br>Qup 公式アカウントです 🌿<br><br>` +
+    `「疲れているのに、検査では異常なし」<br>` +
+    `「休んでも回復しない」<br><br>` +
+    `そんな状態が続いていませんか？`
+  , 300);
+
+  await addBotMessage(
+    `今から<strong>約3分</strong>で、<br>今の体のフェーズを診断します。<br><br>` +
+    `✅ 診断は<strong>無料</strong>です<br>` +
+    `✅ 申し込みには<strong>なりません</strong><br>` +
+    `⚠️ 本診断は医療行為ではなく<br>　　参考情報のご提供です`
+  , 1200);
+
+  setQuickReplies([
+    { text: '🔍 診断を始める', action: () => onStart() },
+    { text: 'またにする',       action: () => onSkip()  },
+  ], 'タップして選んでください');
+}
+
+function onSkip() {
+  addUserMessage('またにする');
+  clearQuickReplies();
+  setTimeout(async () => {
+    await addBotMessage(
+      `分かりました！<br>気が向いたときにいつでも声をかけてください 😊<br><br>` +
+      `下のメニューから「フェーズ診断」をタップすると、いつでも始められます。`
+    , 400);
+    setQuickReplies([
+      { text: '🔍 やっぱり診断する', action: () => onStart() },
+    ]);
+  }, 300);
+}
+
+function onStart() {
+  addUserMessage('診断を始める');
+  clearQuickReplies();
+  scores = [0, 0, 0, 0];
+  currentQ = 0;
+  updateProgress(0, QUESTIONS.length);
+  setTimeout(() => showQuestion(0), 600);
+}
+
+async function showQuestion(index) {
+  if (index >= QUESTIONS.length) {
+    showCalculating();
+    return;
+  }
+  const q = QUESTIONS[index];
+  updateProgress(index, QUESTIONS.length);
+
+  await addBotMessage(
+    `<div class="q-num">Q${index+1} / ${QUESTIONS.length}</div>` +
+    `<div class="q-text">${q.q}</div>`
+  , 200);
+
+  const btns = q.choices.map((c, i) => ({
+    text: `${['①','②','③','④'][i]} ${c.text}`,
+    action: () => onAnswer(index, c, `${['①','②','③','④'][i]} ${c.text}`)
+  }));
+  setQuickReplies(btns, 'どれか一つ選んでください');
+}
+
+function onAnswer(qIndex, choice, displayText) {
+  if (answering) return;
+  answering = true;
+
+  // Mark all buttons disabled
+  document.querySelectorAll('.qr-btn').forEach(b => b.classList.add('disabled'));
+
+  addUserMessage(displayText);
+  scores[choice.phase]++;
+  clearQuickReplies();
+
+  currentQ = qIndex + 1;
+  answering = false;
+  setTimeout(() => showQuestion(currentQ), 700);
+}
+
+async function showCalculating() {
+  updateProgress(QUESTIONS.length, QUESTIONS.length);
+  headerStatus.textContent = '集計中...';
+
+  const row = document.createElement('div');
+  row.className = 'msg-row bot';
+  row.innerHTML = `
+    <div class="bot-avatar">Q</div>
+    <div class="bubble-wrap bot">
+      <div class="bubble bot">
+        <div class="calculating">
+          回答をもとに診断しています…
+          <div class="calc-dots">
+            <div class="calc-dot"></div>
+            <div class="calc-dot"></div>
+            <div class="calc-dot"></div>
+          </div>
+          少しお待ちください
+        </div>
+      </div>
+    </div>`;
+  chatArea.appendChild(row);
+  scrollBottom();
+
+  await new Promise(r => setTimeout(r, 2800));
+  row.remove();
+
+  showResult();
+}
+
+async function showResult() {
+  // Determine winning phase (priority: P4>P3>P1>P2 on tie)
+  const priority = [3, 2, 0, 1];
+  let best = 0;
+  for (const p of priority) {
+    if (scores[p] >= scores[best]) best = p;
+  }
+  const phase = PHASES[best];
+  headerStatus.textContent = `診断完了：${phase.name}`;
+  progressBar.style.background = phase.color;
+
+  await addBotMessage(
+    `ありがとうございます。<br>全${QUESTIONS.length}問の回答が完了しました！<br><br>` +
+    `診断結果をお伝えします 📋`
+  , 300);
+
+  // Result bubble
+  const featureItems = phase.features.map(f => `<li>${f}</li>`).join('');
+  await new Promise(resolve => setTimeout(() => {
+    const row = document.createElement('div');
+    row.className = 'msg-row bot';
+    row.innerHTML = `
+      <div class="bot-avatar">Q</div>
+      <div class="bubble-wrap bot">
+        <div class="bubble result-bubble" style="background:linear-gradient(135deg,${phase.color}CC,${phase.color})">
+          <div class="phase-label">診断結果</div>
+          <div class="phase-title">${phase.emoji} ${phase.name}</div>
+          <div class="phase-body">${phase.tagline}<br><br>${phase.body}</div>
+          <div class="phase-features">
+            <div style="font-size:11px;color:rgba(255,255,255,0.6);margin-bottom:6px;font-weight:700;">このフェーズの特徴</div>
+            <ul>${featureItems}</ul>
+          </div>
+          <div class="risk-box">
+            <div class="risk-label">放置するとどうなるか</div>
+            ${phase.risk}
+          </div>
+        </div>
+      </div>
+      <div class="msg-time">${getTime()}</div>`;
+    chatArea.appendChild(row);
+    scrollBottom();
+    resolve();
+  }, 1000));
+
+  await addBotMessage(
+    `<strong>Qupのアプローチ</strong><br><br>` +
+    `${phase.approach}<br><br>` +
+    `まず一度、医師とオンラインでお話ししませんか？<br>` +
+    `<span style="font-size:12px;color:#999;">初回診療 約20分・完全オンライン</span>`
+  , 1200);
+
+  // CTA bubble
+  await new Promise(resolve => setTimeout(() => {
+    const row = document.createElement('div');
+    row.className = 'msg-row bot';
+    row.innerHTML = `
+      <div class="bot-avatar hidden">Q</div>
+      <div class="bubble-wrap bot" style="max-width:85%;">
+        <div class="cta-bubble">
+          <div class="cta-title">次のステップへ進みますか？</div>
+          <div class="cta-sub">オンライン診療で、医師があなたの状態を直接確認します。</div>
+          <button class="cta-btn-main" onclick="onCTAMain()">🩺 オンライン診療を予約する</button>
+          <button class="cta-btn-sub" onclick="onCTASub()">Qupのサービス詳細を見る</button>
+        </div>
+      </div>`;
+    chatArea.appendChild(row);
+    scrollBottom();
+    resolve();
+  }, 1800));
+
+  setQuickReplies([
+    { text: '🔄 もう一度診断する', action: () => onRestart() },
+  ], '');
+}
+
+function onCTAMain() {
+  addUserMessage('オンライン診療を予約する');
+  clearQuickReplies();
+  setTimeout(async () => {
+    await addBotMessage(
+      `ありがとうございます！<br><br>` +
+      `以下のURLから予約ページへお進みください：<br>` +
+      `<span style="color:#1E5A8C;text-decoration:underline;">https://q-up.clinic/</span><br><br>` +
+      `診療当日は、今日の診断結果をもとにお話しします。何か不安なことがあれば、いつでもここで相談してください 🌿`
+    , 400);
+  }, 300);
+}
+
+function onCTASub() {
+  addUserMessage('サービス詳細を見る');
+  clearQuickReplies();
+  setTimeout(async () => {
+    await addBotMessage(
+      `サービス詳細はこちらからご確認いただけます：<br>` +
+      `<span style="color:#1E5A8C;text-decoration:underline;">https://q-up.clinic/</span><br><br>` +
+      `ご不明な点はいつでもお気軽にご相談ください 😊`
+    , 400);
+    setQuickReplies([
+      { text: '🔄 もう一度診断する', action: () => onRestart() },
+    ]);
+  }, 300);
+}
+
+function onRestart() {
+  addUserMessage('もう一度診断する');
+  clearQuickReplies();
+  scores = [0, 0, 0, 0];
+  currentQ = -1;
+  progressBar.style.width = '0%';
+  progressBar.style.background = 'rgba(255,255,255,0.8)';
+  headerStatus.textContent = 'フェーズ診断を受ける';
+  setTimeout(() => showQuestion(0), 800);
+}
+
+// ─────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────
+startWelcome();
+</script>
+</body>
+</html>
